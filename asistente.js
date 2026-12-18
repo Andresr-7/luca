@@ -1,5 +1,5 @@
 "use strict";
-/* Luca 2.1 — Pregúntale a Luca (respuestas sobre tus datos, sin enviar nada a internet) y bloqueo con huella / Face ID. */
+/* Luca — Pregúntale a Luca (IA con Gemini vía Supabase; si no hay internet, responde con el motor local) y bloqueo con huella / Face ID. */
 
 /* ---------- Pregúntale a Luca ---------- */
 function periodo(q){
@@ -54,14 +54,35 @@ function responder(texto){
   return"Todavía no entiendo esa pregunta. Prueba con una de las sugerencias de abajo.";
 }
 const SUGS=["¿Cuánto puedo gastar hoy?","¿Cuánto gasté en comida este mes?","¿Cuándo vence Nubank?","¿Cuánto debo?","¿En qué se me va la plata?","¿Cuál fue mi gasto más grande?","¿Cuánto tengo en mis cuentas?","¿Cómo voy con el cupo?"];
+/* Resumen compacto de la plata del usuario para la IA (sin correos ni ids largos) */
+function datosIA(){
+  const hoy=new Date(),lim=new Date(hoy-120*864e5).toISOString().slice(0,10),mes=hoy.toISOString().slice(0,7);
+  const limpio=o=>{const r={};for(const [k,v] of Object.entries(o||{}))if(v!==""&&v!=null&&!/^(foto|img|imagen|recibo|_)/.test(k))r[k]=typeof v==="string"?v.slice(0,80):v;return r};
+  const nomT=id=>(S.tarjetas.find(t=>t.id===id)||{}).nombre,nomC=id=>(S.cuentas.find(c=>c.id===id)||{}).nombre;
+  const gastos=S.gastos.filter(g=>(g.fecha||"")>=lim).sort((a,b)=>(b.fecha||"").localeCompare(a.fecha||"")).slice(0,350).map(g=>({f:g.fecha,v:g.valor,cat:g.categoria,nota:(g.nota||"").slice(0,40),medio:g.medio,tarjeta:nomT(g.tarjetaId),cuenta:nomC(g.cuentaId),usd:g.usd||undefined}));
+  const porCat={};S.gastos.filter(g=>(g.fecha||"").startsWith(mes)).forEach(g=>porCat[g.categoria]=(porCat[g.categoria]||0)+(+g.valor||0));
+  const a=S.ajustes||{};
+  return {hoy:hoy.toLocaleDateString("es-CO",{weekday:"long",year:"numeric",month:"long",day:"numeric"}),fecha:hoy.toISOString().slice(0,10),plan:typeof isPro==="function"&&isPro()?"pro":"normal",
+    ajustes:{sueldo_por_pago:a.montoPago,dias_de_pago:a.diasPago,otros_ingresos:a.otros,trm:a.trm,fijos:a.fijos,presupuestos:a.presupuestos},
+    gastos_del_mes_por_categoria:porCat,tarjetas:S.tarjetas.map(limpio),cuentas:S.cuentas.map(limpio),metas:S.metas.map(limpio),ingresos:S.ingresos.slice(-40).map(limpio),
+    pagos_tarjeta:S.pagos.filter(p=>(p.fecha||"")>=lim).map(p=>({f:p.fecha,v:p.valor,tarjeta:nomT(p.tarjetaId)})),gastos}}
 function preguntaSheet(){
   const sug=SUGS.map(s=>{if(/Nubank/.test(s)){const t=S.tarjetas[0];return t?s.replace("Nubank",t.nombre):null}return s}).filter(Boolean);
-  openSheet("Pregúntale a Luca",`<div class="chat" id="chat"><div class="msg luca">Hola. Pregúntame lo que quieras sobre tu plata: gastos, deudas, fechas o cuánto puedes gastar. Todo se calcula aquí en tu celular.</div></div>
+  openSheet("Pregúntale a Luca",`<div class="chat" id="chat"><div class="msg luca">Hola, soy Luca. Pregúntame lo que quieras sobre tu plata: gastos, deudas, fechas, cuánto puedes gastar o cómo salir de una deuda.</div><p class="hint chat-nota">Para responder, Luca envía un resumen de tus movimientos (sin tu correo ni tu nombre de cuenta) a la IA de Google Gemini. Sin internet, responde con lo que calcula en tu celular.</p></div>
     <div class="qchips sugs" id="sugs">${sug.map(s=>`<button type="button" class="qchip sug">${esc(s)}</button>`).join("")}</div>
     <form id="fPreg" class="quick-in" novalidate><input id="pregIn" placeholder="Escribe tu pregunta…" autocomplete="off" enterkeyhint="send"><button class="primary" type="submit" aria-label="Preguntar"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></form>`,()=>{
     const chat=$("#chat");
-    const decir=q=>{if(!q.trim())return;chat.insertAdjacentHTML("beforeend",`<div class="msg yo">${esc(q)}</div>`);
-      const r=responder(q);setTimeout(()=>{chat.insertAdjacentHTML("beforeend",`<div class="msg luca">${esc(r).replace(/\n/g,"<br>")}</div>`);chat.lastElementChild.scrollIntoView({behavior:"smooth",block:"end"});vibrar(6)},250)};
+    const hist=[];let ocupado=false;
+    const pintar=(t,el)=>{const h=esc(t).replace(/\*\*(.+?)\*\*/g,"<b>$1</b>").replace(/\n/g,"<br>");if(el){el.classList.remove("pensando");el.innerHTML=h}else chat.insertAdjacentHTML("beforeend",`<div class="msg luca">${h}</div>`);chat.lastElementChild.scrollIntoView({behavior:"smooth",block:"end"});vibrar(6)};
+    const decir=async q=>{q=q.trim();if(!q||ocupado)return;ocupado=true;chat.insertAdjacentHTML("beforeend",`<div class="msg yo">${esc(q)}</div>`);
+      chat.insertAdjacentHTML("beforeend",`<div class="msg luca pensando" aria-label="Luca está pensando"><i></i><i></i><i></i></div>`);const el=chat.lastElementChild;el.scrollIntoView({behavior:"smooth",block:"end"});
+      let local="";try{local=responder(q)}catch(e){}
+      let t=null;
+      if(navigator.onLine&&sb&&user){try{const {data,error}=await sb.functions.invoke("luca-ia",{body:{pregunta:q,historial:hist,datos:datosIA(),pista:local}});
+        if(!error&&data&&data.texto)t=data.texto;
+        else if(error&&error.context&&error.context.status===429){const j=await error.context.json().catch(()=>({}));t=`Llegaste a las ${j.limite||""} preguntas con IA de hoy.${j.pro?"":" Con Luca Pro tienes muchas más."} Mientras tanto te respondo con lo que calculo aquí:\n\n`+local}}catch(e){}}
+      if(!t)t=local||"No pude responder eso ahora. Intenta de nuevo en un momento.";
+      hist.push({rol:"yo",texto:q},{rol:"luca",texto:t});pintar(t,el);ocupado=false};
     $("#fPreg").onsubmit=e=>{e.preventDefault();const i=$("#pregIn");decir(i.value);i.value=""};
     $("#sugs").onclick=e=>{const b=e.target.closest(".sug");if(b)decir(b.textContent)};
   });

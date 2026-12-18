@@ -1,5 +1,8 @@
 # Changelog
 
+## 4.1.0
+- Pregúntale a Luca ahora usa IA (Gemini) con tus datos; sin internet sigue el motor local.
+
 ## 4.0.0
 - Modo oscuro de iOS: Automático, Claro u Oscuro en Más → Apariencia.
 

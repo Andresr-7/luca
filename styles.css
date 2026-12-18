@@ -1094,3 +1094,9 @@ textarea{font:inherit;font-size:17px;width:100%;border-radius:10px;padding:11px 
 :root:not([data-theme="light"]) .sheet::before{background:rgba(235,235,245,.3)!important}
 :root:not([data-theme="light"]) .aviso-app{background:var(--surface)}
 :root:not([data-theme="light"]) img,:root:not([data-theme="light"]) video{color-scheme:normal}}
+.chat-nota{font-size:12px;margin:4px 2px 8px}
+.msg.pensando{display:flex;gap:4px;align-items:center;padding:12px 14px;width:auto}
+.msg.pensando i{width:7px;height:7px;border-radius:50%;background:var(--mute);animation:pz 1.2s infinite ease-in-out}
+.msg.pensando i:nth-child(2){animation-delay:.15s}.msg.pensando i:nth-child(3){animation-delay:.3s}
+@keyframes pz{0%,80%,100%{opacity:.3;transform:translateY(0)}40%{opacity:1;transform:translateY(-3px)}}
+@media (prefers-reduced-motion:reduce){.msg.pensando i{animation:none;opacity:.6}}
