@@ -40,6 +40,7 @@ Deno.serve(async (req) => {
   const hoy = new Date().toLocaleDateString("en-CA", { timeZone: "America/Bogota" });
   const { data: uso } = await admin.from("ia_uso").select("n").eq("user_id", user.id).eq("dia", hoy).maybeSingle();
   const lim = pro ? LIMITE.pro : LIMITE.normal;
+  if (b.pregunta === "__ping") return json({ texto: "ok", modelo: MODELO });
   if ((uso?.n ?? 0) >= lim) return json({ error: "limite", limite: lim, pro: !!pro }, 429);
   await admin.from("ia_uso").upsert({ user_id: user.id, dia: hoy, n: (uso?.n ?? 0) + 1 });
 
@@ -47,11 +48,11 @@ Deno.serve(async (req) => {
   const contents = [...hist, { role: "user", parts: [{ text: `DATOS (JSON, fecha de hoy incluida):\n${datos}\n${b.pista ? "\ncalculo_local: " + String(b.pista).slice(0, 800) : ""}\n\nPREGUNTA: ${pregunta}` }] }];
   const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODELO}:generateContent`, {
     method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-    body: JSON.stringify({ systemInstruction: { parts: [{ text: SISTEMA }] }, contents, generationConfig: { temperature: 0.4, maxOutputTokens: 700, thinkingConfig: { thinkingBudget: 512 } } }),
+    body: JSON.stringify({ systemInstruction: { parts: [{ text: SISTEMA }] }, contents, generationConfig: { temperature: 0.5, maxOutputTokens: 1024, thinkingConfig: { thinkingBudget: 0 } } }),
   });
   if (!r.ok) return json({ error: "ia", detalle: (await r.text()).slice(0, 200) }, 502);
   const j = await r.json();
   const texto = (j.candidates?.[0]?.content?.parts ?? []).map((p: { text?: string }) => p.text ?? "").join("").trim();
-  if (!texto) return json({ error: "vacia" }, 502);
+  if (!texto) return json({ error: "vacia", detalle: JSON.stringify(j).slice(0, 300) }, 502);
   return json({ texto, quedan: lim - (uso?.n ?? 0) - 1 });
 });

@@ -80,6 +80,7 @@ function preguntaSheet(){
       let t=null;
       if(navigator.onLine&&sb&&user){try{const {data,error}=await sb.functions.invoke("luca-ia",{body:{pregunta:q,historial:hist,datos:datosIA(),pista:local}});
         if(!error&&data&&data.texto)t=data.texto;
+        else if(error&&typeof esDev==="function"&&esDev()){const j=error.context&&await error.context.json().catch(()=>null);local+="\n\n[Dev] IA falló: "+(j?JSON.stringify(j).slice(0,300):error.message)}
         else if(error&&error.context&&error.context.status===429){const j=await error.context.json().catch(()=>({}));t=`Llegaste a las ${j.limite||""} preguntas con IA de hoy.${j.pro?"":" Con Luca Pro tienes muchas más."} Mientras tanto te respondo con lo que calculo aquí:\n\n`+local}}catch(e){}}
       if(!t)t=local||"No pude responder eso ahora. Intenta de nuevo en un momento.";
       hist.push({rol:"yo",texto:q},{rol:"luca",texto:t});pintar(t,el);ocupado=false};
