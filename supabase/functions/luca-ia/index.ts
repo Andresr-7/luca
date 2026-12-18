@@ -5,7 +5,7 @@ import { createClient } from "npm:@supabase/supabase-js@2.45.4";
 const CORS = { "Access-Control-Allow-Origin": "https://andresr-7.github.io", "Access-Control-Allow-Headers": "authorization, content-type, apikey, x-client-info", "Access-Control-Allow-Methods": "POST, OPTIONS" };
 const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...CORS, "Content-Type": "application/json" } });
 const LIMITE = { normal: 15, pro: 150 };
-const MODELO = Deno.env.get("GEMINI_MODEL") ?? "gemini-2.5-flash";
+const MODELO = Deno.env.get("GEMINI_MODEL") ?? "gemini-3.5-flash-lite";
 
 const SISTEMA = `Eres Luca, el asistente de una app colombiana de finanzas personales. Hablas español de Colombia, cercano y claro, sin sonar a robot.
 Reglas:
@@ -48,7 +48,7 @@ Deno.serve(async (req) => {
   const contents = [...hist, { role: "user", parts: [{ text: `DATOS (JSON, fecha de hoy incluida):\n${datos}\n${b.pista ? "\ncalculo_local: " + String(b.pista).slice(0, 800) : ""}\n\nPREGUNTA: ${pregunta}` }] }];
   const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODELO}:generateContent`, {
     method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key },
-    body: JSON.stringify({ systemInstruction: { parts: [{ text: SISTEMA }] }, contents, generationConfig: { temperature: 0.5, maxOutputTokens: 1024, thinkingConfig: { thinkingBudget: 0 } } }),
+    body: JSON.stringify({ systemInstruction: { parts: [{ text: SISTEMA }] }, contents, generationConfig: { temperature: 0.5, maxOutputTokens: 2048 } }),
   });
   if (!r.ok) return json({ error: "ia", detalle: (await r.text()).slice(0, 200) }, 502);
   const j = await r.json();
